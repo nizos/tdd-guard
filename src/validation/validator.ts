@@ -69,25 +69,44 @@ function extractFromJsonCodeBlock(response: string): string | null {
 
   while (blockStart !== -1) {
     const contentStart = blockStart + startPattern.length
-    let blockEnd = response.indexOf(endPattern, contentStart)
-    let next = contentStart
+    const firstEnd = response.indexOf(endPattern, contentStart)
+    if (firstEnd === -1) break
 
-    // The reason may quote its own fenced code, so a closing fence only
-    // counts when what precedes it is valid JSON.
-    while (blockEnd !== -1) {
-      const content = response.substring(contentStart, blockEnd).trim()
-      if (isValidJson(content)) {
-        lastBlock = content
-        next = blockEnd + endPattern.length
-        break
+    // The reason may quote its own fenced code, so look past the first
+    // closing fence for one that makes the block valid JSON. Without one,
+    // keep the content up to the first fence.
+    let blockEnd = firstEnd
+    let content = response.substring(contentStart, blockEnd).trim()
+    if (!isValidJson(content)) {
+      for (
+        let end = response.indexOf(endPattern, firstEnd + endPattern.length);
+        end !== -1;
+        end = response.indexOf(endPattern, end + endPattern.length)
+      ) {
+        if (!endsWithBrace(response, contentStart, end)) continue
+        const candidate = response.substring(contentStart, end).trim()
+        if (isValidJson(candidate)) {
+          blockEnd = end
+          content = candidate
+          break
+        }
       }
-      blockEnd = response.indexOf(endPattern, blockEnd + endPattern.length)
     }
 
-    blockStart = response.indexOf(startPattern, next)
+    lastBlock = content
+    blockStart = response.indexOf(startPattern, blockEnd + endPattern.length)
   }
 
   return lastBlock
+}
+
+// Cheap pre-check so unparseable candidates are not sliced and parsed.
+function endsWithBrace(text: string, from: number, to: number): boolean {
+  let index = to - 1
+  while (index >= from && /\s/.test(text[index])) {
+    index--
+  }
+  return index >= from && text[index] === '}'
 }
 
 function extractPlainJson(response: string): string | null {
