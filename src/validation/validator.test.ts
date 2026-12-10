@@ -224,6 +224,16 @@ This violates TDD principles as explained in the numbered list above.
       expect(result.reason).toContain('did not return valid JSON')
     })
 
+    test('should handle many json blocks that end in a stray brace quickly', async () => {
+      const response = '```json\n{"a":1}}\n'.repeat(2000)
+      const start = Date.now()
+
+      const { result } = await runValidator(response)
+
+      expect(result.decision).toBe('block')
+      expect(Date.now() - start).toBeLessThan(2000)
+    })
+
     test('should handle many unclosed json fences quickly', async () => {
       const response = '```json\n{"decision": "block", "reason": "x"\n'.repeat(
         2000

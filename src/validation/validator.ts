@@ -59,11 +59,16 @@ function extractJsonString(response: string): string {
   return response
 }
 
+// Total parse attempts on later fences per response; once spent, behave as if
+// the first closing fence always ends a block.
+const MAX_LATER_FENCE_ATTEMPTS = 20
+
 function extractFromJsonCodeBlock(response: string): string | null {
   // Find all json code blocks
   const startPattern = '```json'
   const endPattern = '```'
   let lastBlock: string | null = null
+  let attemptsLeft = MAX_LATER_FENCE_ATTEMPTS
 
   let blockStart = response.indexOf(startPattern)
 
@@ -80,10 +85,11 @@ function extractFromJsonCodeBlock(response: string): string | null {
     if (!isValidJson(content)) {
       for (
         let end = response.indexOf(endPattern, firstEnd + endPattern.length);
-        end !== -1;
+        end !== -1 && attemptsLeft > 0;
         end = response.indexOf(endPattern, end + endPattern.length)
       ) {
         if (!endsWithBrace(response, contentStart, end)) continue
+        attemptsLeft--
         const candidate = response.substring(contentStart, end).trim()
         if (isValidJson(candidate)) {
           blockEnd = end
@@ -100,7 +106,7 @@ function extractFromJsonCodeBlock(response: string): string | null {
   return lastBlock
 }
 
-// Cheap pre-check so unparseable candidates are not sliced and parsed.
+// Later fences are only tried for object verdicts, on purpose.
 function endsWithBrace(text: string, from: number, to: number): boolean {
   let index = to - 1
   while (index >= from && /\s/.test(text[index])) {
