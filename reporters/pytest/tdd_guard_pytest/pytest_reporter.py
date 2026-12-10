@@ -69,17 +69,35 @@ class TDDGuardPytestPlugin:
     
     def pytest_runtest_logreport(self, report):
         """Collect test results during pytest execution."""
-        if report.when == 'call':  # Only capture the main test execution phase
-            test_result = {
-                'name': report.nodeid.split('::')[-1] if '::' in report.nodeid else report.nodeid,
-                'fullName': report.nodeid,
-                'state': 'passed' if report.passed else ('failed' if report.failed else 'skipped')
-            }
-            
-            if report.failed and hasattr(report, 'longrepr') and report.longrepr:
-                test_result['errors'] = [{'message': str(report.longrepr)}]
-            
-            self.test_results.append(test_result)
+        # Setup and teardown reports only matter when they fail: a fixture error
+        # means the call phase never ran (or its result is no longer trustworthy).
+        if report.when != 'call' and not report.failed:
+            return
+        
+        full_name = report.nodeid
+        error = None
+        if report.failed and hasattr(report, 'longrepr') and report.longrepr:
+            error = {'message': str(report.longrepr)}
+        
+        if report.when == 'teardown':
+            # The call phase already recorded this test; a teardown failure fails it.
+            for existing in reversed(self.test_results):
+                if existing['fullName'] == full_name:
+                    existing['state'] = 'failed'
+                    if error:
+                        existing.setdefault('errors', []).append(error)
+                    return
+        
+        test_result = {
+            'name': report.nodeid.split('::')[-1] if '::' in report.nodeid else report.nodeid,
+            'fullName': full_name,
+            'state': 'passed' if report.passed else ('failed' if report.failed else 'skipped')
+        }
+        
+        if error:
+            test_result['errors'] = [error]
+        
+        self.test_results.append(test_result)
     
     def pytest_sessionfinish(self, session, exitstatus):
         """Save results to TDD Guard storage - equivalent to VitestReporter.onTestRunEnd()"""

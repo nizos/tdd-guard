@@ -53,16 +53,106 @@ class TestTDDGuardPytestPlugin:
             'errors': [{'message': 'AssertionError: Expected True'}]
         }
 
-    def test_pytest_runtest_logreport_ignores_non_call_phase(self):
-        """Should only capture 'call' phase, not setup or teardown."""
+    def test_pytest_runtest_logreport_ignores_passed_setup_phase(self):
+        """Should not record a test for a setup phase that passed."""
         plugin = TDDGuardPytestPlugin()
         report = Mock()
         report.when = 'setup'
         report.nodeid = 'test_module.py::test_example'
+        report.passed = True
+        report.failed = False
+        report.skipped = False
         
         plugin.pytest_runtest_logreport(report)
         
         assert len(plugin.test_results) == 0
+
+    def test_pytest_runtest_logreport_ignores_skipped_setup_phase(self):
+        """Tests skipped during setup (skip/skipif marks) keep their existing behavior."""
+        plugin = TDDGuardPytestPlugin()
+        report = Mock()
+        report.when = 'setup'
+        report.nodeid = 'test_module.py::test_example'
+        report.passed = False
+        report.failed = False
+        report.skipped = True
+        
+        plugin.pytest_runtest_logreport(report)
+        
+        assert len(plugin.test_results) == 0
+
+    def test_pytest_runtest_logreport_captures_setup_failure(self):
+        """A test that errors in fixture setup should be recorded as failed."""
+        plugin = TDDGuardPytestPlugin()
+        report = Mock()
+        report.when = 'setup'
+        report.nodeid = 'test_module.py::test_uses_fixture'
+        report.passed = False
+        report.failed = True
+        report.skipped = False
+        report.longrepr = 'RuntimeError: fixture blew up'
+        
+        plugin.pytest_runtest_logreport(report)
+        
+        assert plugin.test_results == [{
+            'name': 'test_uses_fixture',
+            'fullName': 'test_module.py::test_uses_fixture',
+            'state': 'failed',
+            'errors': [{'message': 'RuntimeError: fixture blew up'}]
+        }]
+
+    def test_pytest_runtest_logreport_teardown_failure_updates_passed_test(self):
+        """A teardown failure should flip the already recorded passed test to failed."""
+        plugin = TDDGuardPytestPlugin()
+        call_report = Mock()
+        call_report.when = 'call'
+        call_report.nodeid = 'test_module.py::test_example'
+        call_report.passed = True
+        call_report.failed = False
+        teardown_report = Mock()
+        teardown_report.when = 'teardown'
+        teardown_report.nodeid = 'test_module.py::test_example'
+        teardown_report.passed = False
+        teardown_report.failed = True
+        teardown_report.skipped = False
+        teardown_report.longrepr = 'RuntimeError: teardown blew up'
+        
+        plugin.pytest_runtest_logreport(call_report)
+        plugin.pytest_runtest_logreport(teardown_report)
+        
+        assert plugin.test_results == [{
+            'name': 'test_example',
+            'fullName': 'test_module.py::test_example',
+            'state': 'failed',
+            'errors': [{'message': 'RuntimeError: teardown blew up'}]
+        }]
+
+    def test_pytest_runtest_logreport_teardown_failure_keeps_call_error(self):
+        """A teardown failure after a failed call should add to the existing errors."""
+        plugin = TDDGuardPytestPlugin()
+        call_report = Mock()
+        call_report.when = 'call'
+        call_report.nodeid = 'test_module.py::test_example'
+        call_report.passed = False
+        call_report.failed = True
+        call_report.longrepr = 'AssertionError: Expected True'
+        teardown_report = Mock()
+        teardown_report.when = 'teardown'
+        teardown_report.nodeid = 'test_module.py::test_example'
+        teardown_report.passed = False
+        teardown_report.failed = True
+        teardown_report.skipped = False
+        teardown_report.longrepr = 'RuntimeError: teardown blew up'
+        
+        plugin.pytest_runtest_logreport(call_report)
+        plugin.pytest_runtest_logreport(teardown_report)
+        
+        assert len(plugin.test_results) == 1
+        assert plugin.test_results[0]['state'] == 'failed'
+        assert plugin.test_results[0]['errors'] == [
+            {'message': 'AssertionError: Expected True'},
+            {'message': 'RuntimeError: teardown blew up'}
+        ]
 
     def test_pytest_collectreport_captures_collection_errors(self):
         """Should capture import/collection failures."""
