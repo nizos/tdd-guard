@@ -175,6 +175,28 @@ This violates TDD principles as explained in the numbered list above.
         },
       },
       {
+        name: 'should keep a fenced code example inside the reason of an allow',
+        modelResponse: `\`\`\`json\n{\n  "decision": null,\n  "reason": "Adds a single failing test. For example:\\n\`\`\`js\\ntest('adds', () => expect(add(1, 2)).toBe(3))\\n\`\`\`"\n}\n\`\`\``,
+        expected: {
+          decision: undefined,
+          reason:
+            "Adds a single failing test. For example:\n```js\ntest('adds', () => expect(add(1, 2)).toBe(3))\n```",
+        },
+      },
+      {
+        name: 'should keep a fenced code example inside the reason of a block',
+        modelResponse: `\`\`\`json\n{"decision": "block", "reason": "Fix:\\n\`\`\`js\\nadd()\\n\`\`\`\\nthen rerun"}\n\`\`\``,
+        expected: {
+          decision: 'block',
+          reason: 'Fix:\n```js\nadd()\n```\nthen rerun',
+        },
+      },
+      {
+        name: 'should use the last json block when the earlier one is also valid',
+        modelResponse: `\`\`\`json\n${PASS_JSON}\n\`\`\`\n\nOn reflection:\n\n\`\`\`json\n${BLOCK_JSON}\n\`\`\``,
+        expected: { decision: 'block', reason: 'TDD violation' },
+      },
+      {
         name: 'should treat a reasonless allow as an empty reason',
         modelResponse: '{"decision": null}',
         expected: { decision: undefined, reason: '' },
@@ -191,6 +213,37 @@ This violates TDD principles as explained in the numbered list above.
         const { result } = await runValidator(modelResponse)
         expect(result).toEqual(expected)
       })
+    })
+
+    test('should block when a valid allow is followed by a malformed json block', async () => {
+      const { result } = await runValidator(
+        `\`\`\`json\n${PASS_JSON}\n\`\`\`\n\n\`\`\`json\n{"decision": "block", "reason": \n\`\`\``
+      )
+
+      expect(result.decision).toBe('block')
+      expect(result.reason).toContain('did not return valid JSON')
+    })
+
+    test('should handle many json blocks that end in a stray brace quickly', async () => {
+      const response = '```json\n{"a":1}}\n'.repeat(2000)
+      const start = Date.now()
+
+      const { result } = await runValidator(response)
+
+      expect(result.decision).toBe('block')
+      expect(Date.now() - start).toBeLessThan(2000)
+    })
+
+    test('should handle many unclosed json fences quickly', async () => {
+      const response = '```json\n{"decision": "block", "reason": "x"\n'.repeat(
+        2000
+      )
+      const start = Date.now()
+
+      const { result } = await runValidator(response)
+
+      expect(result.decision).toBe('block')
+      expect(Date.now() - start).toBeLessThan(2000)
     })
   })
 

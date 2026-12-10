@@ -59,31 +59,60 @@ function extractJsonString(response: string): string {
   return response
 }
 
+// Total parse attempts on later fences per response; once spent, behave as if
+// the first closing fence always ends a block.
+const MAX_LATER_FENCE_ATTEMPTS = 20
+
 function extractFromJsonCodeBlock(response: string): string | null {
   // Find all json code blocks
   const startPattern = '```json'
   const endPattern = '```'
-  const blocks: string[] = []
+  let lastBlock: string | null = null
+  let attemptsLeft = MAX_LATER_FENCE_ATTEMPTS
 
-  let startIndex = 0
-  let blockStart = response.indexOf(startPattern, startIndex)
+  let blockStart = response.indexOf(startPattern)
 
   while (blockStart !== -1) {
     const contentStart = blockStart + startPattern.length
-    const blockEnd = response.indexOf(endPattern, contentStart)
-    if (blockEnd === -1) break
+    const firstEnd = response.indexOf(endPattern, contentStart)
+    if (firstEnd === -1) break
 
-    const content = response.substring(contentStart, blockEnd).trim()
-    blocks.push(content)
-    startIndex = blockEnd + endPattern.length
-    blockStart = response.indexOf(startPattern, startIndex)
+    // The reason may quote its own fenced code, so look past the first
+    // closing fence for one that makes the block valid JSON. Without one,
+    // keep the content up to the first fence.
+    let blockEnd = firstEnd
+    let content = response.substring(contentStart, blockEnd).trim()
+    if (!isValidJson(content)) {
+      for (
+        let end = response.indexOf(endPattern, firstEnd + endPattern.length);
+        end !== -1 && attemptsLeft > 0;
+        end = response.indexOf(endPattern, end + endPattern.length)
+      ) {
+        if (!endsWithBrace(response, contentStart, end)) continue
+        attemptsLeft--
+        const candidate = response.substring(contentStart, end).trim()
+        if (isValidJson(candidate)) {
+          blockEnd = end
+          content = candidate
+          break
+        }
+      }
+    }
+
+    lastBlock = content
+    blockStart = response.indexOf(startPattern, blockEnd + endPattern.length)
   }
 
-  if (blocks.length > 0) {
-    return blocks[blocks.length - 1]
-  }
+  return lastBlock
+}
 
-  return null
+// Later fences are only tried for object verdicts, on purpose.
+function endsWithBrace(text: string, from: number, to: number): boolean {
+  let index = to - 1
+  while (index >= from && /\s/.test(text[index])) {
+    index--
+  }
+  return index >= from && text[index] === '}'
 }
 
 function extractPlainJson(response: string): string | null {
