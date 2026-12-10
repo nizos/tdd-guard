@@ -175,6 +175,28 @@ This violates TDD principles as explained in the numbered list above.
         },
       },
       {
+        name: 'should keep a fenced code example inside the reason of an allow',
+        modelResponse: `\`\`\`json\n{\n  "decision": null,\n  "reason": "Adds a single failing test. For example:\\n\`\`\`js\\ntest('adds', () => expect(add(1, 2)).toBe(3))\\n\`\`\`"\n}\n\`\`\``,
+        expected: {
+          decision: undefined,
+          reason:
+            "Adds a single failing test. For example:\n```js\ntest('adds', () => expect(add(1, 2)).toBe(3))\n```",
+        },
+      },
+      {
+        name: 'should keep a fenced code example inside the reason of a block',
+        modelResponse: `\`\`\`json\n{"decision": "block", "reason": "Fix:\\n\`\`\`js\\nadd()\\n\`\`\`\\nthen rerun"}\n\`\`\``,
+        expected: {
+          decision: 'block',
+          reason: 'Fix:\n```js\nadd()\n```\nthen rerun',
+        },
+      },
+      {
+        name: 'should use the last json block when the earlier one is also valid',
+        modelResponse: `\`\`\`json\n${PASS_JSON}\n\`\`\`\n\nOn reflection:\n\n\`\`\`json\n${BLOCK_JSON}\n\`\`\``,
+        expected: { decision: 'block', reason: 'TDD violation' },
+      },
+      {
         name: 'should treat a reasonless allow as an empty reason',
         modelResponse: '{"decision": null}',
         expected: { decision: undefined, reason: '' },
