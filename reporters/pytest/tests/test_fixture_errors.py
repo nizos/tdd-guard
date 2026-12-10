@@ -75,4 +75,4 @@ class TestFixtureErrors:
 
         tests = recorded_tests(pytester)
         assert tests["test_ok"]["state"] == "passed"
-        assert "test_skipped" not in tests or tests["test_skipped"]["state"] == "skipped"
+        assert "test_skipped" not in tests

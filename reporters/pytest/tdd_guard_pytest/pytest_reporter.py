@@ -81,7 +81,7 @@ class TDDGuardPytestPlugin:
         
         if report.when == 'teardown':
             # The call phase already recorded this test; a teardown failure fails it.
-            for existing in self.test_results:
+            for existing in reversed(self.test_results):
                 if existing['fullName'] == full_name:
                     existing['state'] = 'failed'
                     if error:
