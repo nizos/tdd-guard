@@ -63,27 +63,31 @@ function extractFromJsonCodeBlock(response: string): string | null {
   // Find all json code blocks
   const startPattern = '```json'
   const endPattern = '```'
-  const blocks: string[] = []
+  let lastBlock: string | null = null
 
-  let startIndex = 0
-  let blockStart = response.indexOf(startPattern, startIndex)
+  let blockStart = response.indexOf(startPattern)
 
   while (blockStart !== -1) {
     const contentStart = blockStart + startPattern.length
-    const blockEnd = response.indexOf(endPattern, contentStart)
-    if (blockEnd === -1) break
+    let blockEnd = response.indexOf(endPattern, contentStart)
+    let next = contentStart
 
-    const content = response.substring(contentStart, blockEnd).trim()
-    blocks.push(content)
-    startIndex = blockEnd + endPattern.length
-    blockStart = response.indexOf(startPattern, startIndex)
+    // The reason may quote its own fenced code, so a closing fence only
+    // counts when what precedes it is valid JSON.
+    while (blockEnd !== -1) {
+      const content = response.substring(contentStart, blockEnd).trim()
+      if (isValidJson(content)) {
+        lastBlock = content
+        next = blockEnd + endPattern.length
+        break
+      }
+      blockEnd = response.indexOf(endPattern, blockEnd + endPattern.length)
+    }
+
+    blockStart = response.indexOf(startPattern, next)
   }
 
-  if (blocks.length > 0) {
-    return blocks[blocks.length - 1]
-  }
-
-  return null
+  return lastBlock
 }
 
 function extractPlainJson(response: string): string | null {
